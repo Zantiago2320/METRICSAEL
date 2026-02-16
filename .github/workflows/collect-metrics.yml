@@ -1,0 +1,61 @@
+name: Collect Copilot Metrics
+
+on:
+  # Ejecutar todos los lunes a las 09:00 UTC
+  schedule:
+    - cron: '0 9 * * 1'
+  
+  # Permite ejecución manual
+  workflow_dispatch:
+
+jobs:
+  collect-metrics:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      
+      - name: Collect Copilot metrics
+        run: python copilot_metrics.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ORG: ${{ secrets.GITHUB_ORG }}
+      
+      - name: Upload metrics artifact
+        if: success()
+        uses: actions/upload-artifact@v3
+        with:
+          name: copilot-metrics
+          path: copilot_metrics.csv
+          retention-days: 90
+      
+      - name: Upload logs artifact
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: execution-logs
+          path: metrics_script.log
+          retention-days: 30
+      
+      - name: Commit and push metrics
+        if: success()
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add copilot_metrics.csv
+          git commit -m "📊 Update Copilot metrics - $(date +'%Y-%m-%d %H:%M:%S')" || true
+          git push
+      
+      - name: Notify on failure
+        if: failure()
+        run: echo "⚠️  Metrics collection failed. Check logs for details."
